@@ -9,6 +9,7 @@ use crossterm::{
 use ratatui::prelude::*;
 
 use rasm_tui::app::{App, Mode};
+use rasm_tui::clipboard::copy_to_clipboard;
 use rasm_tui::editor::{edit_in_external_editor, EditorResult};
 use rasm_tui::secrets::{AwsSecretsRepository, SecretsRepository};
 use rasm_tui::ui::render;
@@ -112,6 +113,28 @@ async fn run_app(
                     Mode::View => match key.code {
                         KeyCode::Esc | KeyCode::Char('q') => app.cancel(),
                         KeyCode::Char(' ') => app.toggle_value_visibility(),
+                        KeyCode::Char('j') | KeyCode::Down => {
+                            if app.is_json_secret && app.value_visible {
+                                app.json_field_down();
+                            }
+                        }
+                        KeyCode::Char('k') | KeyCode::Up => {
+                            if app.is_json_secret && app.value_visible {
+                                app.json_field_up();
+                            }
+                        }
+                        KeyCode::Char('y') | KeyCode::Enter => {
+                            if app.value_visible {
+                                if let Some(value) = app.selected_json_value() {
+                                    if let Err(e) = copy_to_clipboard(value) {
+                                        app.error = Some(format!("Failed to copy: {}", e));
+                                    }
+                                }
+                            } else {
+                                app.error =
+                                    Some("Press Space to reveal value before copying".to_string());
+                            }
+                        }
                         KeyCode::Char('e') | KeyCode::Char('i') => {
                             if let Some(secret) = &app.selected_secret {
                                 let value = secret.value.clone();

@@ -109,15 +109,17 @@ fn render_detail<R: SecretsRepository>(frame: &mut Frame, area: Rect, app: &App<
         return;
     };
 
-    let value_display = if app.value_visible {
-        // Pretty-print JSON values for readability
-        pretty_print_json(&secret.value)
-    } else {
-        "*".repeat(secret.value.len().min(40))
-    };
+    // Split area: header section + value section
+    let chunks = Layout::default()
+        .direction(Direction::Vertical)
+        .constraints([
+            Constraint::Length(7), // Name + ARN + instructions
+            Constraint::Min(1),    // Value content
+        ])
+        .split(area);
 
-    // Build lines for the header info
-    let mut lines = vec![
+    // Build header lines
+    let mut header_lines = vec![
         Line::from(vec![
             Span::styled("Name: ", Style::default().add_modifier(Modifier::BOLD)),
             Span::raw(&secret.name),
@@ -128,42 +130,109 @@ fn render_detail<R: SecretsRepository>(frame: &mut Frame, area: Rect, app: &App<
             Span::raw(&secret.arn),
         ]),
         Line::from(""),
-        Line::from(Span::styled(
-            "Value:",
-            Style::default().add_modifier(Modifier::BOLD),
-        )),
     ];
 
-    // Add value lines (may be multiple for pretty-printed JSON)
+    // Add instruction hint
+    header_lines.push(if !app.value_visible {
+        Line::from(Span::styled(
+            "[Space to reveal]",
+            Style::default().fg(Color::Yellow),
+        ))
+    } else if app.is_json_secret {
+        Line::from(Span::styled(
+            "[j/k to navigate, y to copy, Space to hide]",
+            Style::default().fg(Color::Yellow),
+        ))
+    } else {
+        Line::from(Span::styled(
+            "[y to copy, Space to hide]",
+            Style::default().fg(Color::Yellow),
+        ))
+    });
+
+    let header = Paragraph::new(header_lines).block(
+        Block::default()
+            .borders(Borders::ALL)
+            .title(format!("Secret: {}", secret.name)),
+    );
+    frame.render_widget(header, chunks[0]);
+
+    // Render value section differently based on JSON or not
+    if app.is_json_secret && app.value_visible {
+        // Render as navigable list of key-value pairs
+        render_json_fields(frame, chunks[1], app);
+    } else {
+        // Render as simple text (original behavior)
+        render_simple_value(frame, chunks[1], app, secret);
+    }
+}
+
+/// Render JSON fields as a navigable list
+fn render_json_fields<R: SecretsRepository>(frame: &mut Frame, area: Rect, app: &App<R>) {
+    let items: Vec<ListItem> = app
+        .json_fields
+        .iter()
+        .enumerate()
+        .map(|(i, (key, value))| {
+            let is_selected = i == app.json_field_cursor;
+
+            // Truncate long values for display
+            let display_value = if value.len() > 60 {
+                format!("{}...", &value[..57])
+            } else {
+                value.clone()
+            };
+
+            let content = format!("{}: {}", key, display_value);
+
+            let style = if is_selected {
+                Style::default()
+                    .bg(Color::Blue)
+                    .fg(Color::White)
+                    .add_modifier(Modifier::BOLD)
+            } else {
+                Style::default().fg(Color::Green)
+            };
+
+            ListItem::new(Span::styled(content, style))
+        })
+        .collect();
+
+    let list = List::new(items).block(
+        Block::default()
+            .borders(Borders::ALL)
+            .title("JSON Fields"),
+    );
+
+    frame.render_widget(list, area);
+}
+
+/// Render simple (non-JSON) value display
+fn render_simple_value<R: SecretsRepository>(
+    frame: &mut Frame,
+    area: Rect,
+    app: &App<R>,
+    secret: &crate::secrets::SecretDetail,
+) {
+    let value_display = if app.value_visible {
+        pretty_print_json(&secret.value)
+    } else {
+        "*".repeat(secret.value.len().min(40))
+    };
+
     let value_style = if app.value_visible {
         Style::default().fg(Color::Green)
     } else {
         Style::default().fg(Color::DarkGray)
     };
 
-    for line in value_display.lines() {
-        lines.push(Line::from(Span::styled(line.to_string(), value_style)));
-    }
-
-    lines.push(Line::from(""));
-    lines.push(if !app.value_visible {
-        Line::from(Span::styled(
-            "[Space to reveal]",
-            Style::default().fg(Color::Yellow),
-        ))
-    } else {
-        Line::from(Span::styled(
-            "[Space to hide]",
-            Style::default().fg(Color::Yellow),
-        ))
-    });
+    let lines: Vec<Line> = value_display
+        .lines()
+        .map(|line| Line::from(Span::styled(line.to_string(), value_style)))
+        .collect();
 
     let paragraph = Paragraph::new(lines)
-        .block(
-            Block::default()
-                .borders(Borders::ALL)
-                .title(format!("Secret: {}", secret.name)),
-        )
+        .block(Block::default().borders(Borders::ALL).title("Value"))
         .wrap(Wrap { trim: false });
 
     frame.render_widget(paragraph, area);
@@ -277,7 +346,13 @@ fn render_help_bar<R: SecretsRepository>(frame: &mut Frame, area: Rect, app: &Ap
         Mode::Browse => {
             "[j/k] navigate  [l/Enter] select  [o] new  [d] delete  [r] refresh  [q] quit"
         }
-        Mode::View => "[Esc/q] back  [Space] toggle value  [e] edit in $EDITOR",
+        Mode::View => {
+            if app.is_json_secret && app.value_visible {
+                "[Esc/q] back  [j/k] navigate  [y/Enter] copy  [Space] hide  [e] edit"
+            } else {
+                "[Esc/q] back  [Space] toggle  [y] copy  [e] edit in $EDITOR"
+            }
+        }
         Mode::Create => "[Tab] switch field  [Enter] save  [Esc] cancel",
         Mode::Edit => "[Esc] cancel",
         Mode::DeleteConfirm => "[y] confirm  [n] cancel",

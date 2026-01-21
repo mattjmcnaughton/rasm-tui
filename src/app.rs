@@ -35,6 +35,13 @@ pub struct App<R: SecretsRepository> {
     pub input_field: InputField,
     pub error: Option<String>,
     pub loading: bool,
+    /// Parsed JSON fields for navigation (key, value pairs)
+    /// Only populated when viewing a JSON secret that is an object
+    pub json_fields: Vec<(String, String)>,
+    /// Currently selected JSON field index (0-based)
+    pub json_field_cursor: usize,
+    /// Whether the current secret is a navigable JSON object
+    pub is_json_secret: bool,
 }
 
 impl<R: SecretsRepository> App<R> {
@@ -50,6 +57,9 @@ impl<R: SecretsRepository> App<R> {
             input_field: InputField::Name,
             error: None,
             loading: false,
+            json_fields: Vec::new(),
+            json_field_cursor: 0,
+            is_json_secret: false,
         }
     }
 
@@ -135,6 +145,11 @@ impl<R: SecretsRepository> App<R> {
 
         match self.repo.get(name).await {
             Ok(detail) => {
+                // Parse JSON fields for navigation
+                self.json_fields = Self::parse_json_fields(&detail.value);
+                self.is_json_secret = !self.json_fields.is_empty();
+                self.json_field_cursor = 0;
+
                 self.selected_secret = Some(detail);
                 self.value_visible = false;
                 self.mode = Mode::View;
@@ -147,10 +162,65 @@ impl<R: SecretsRepository> App<R> {
         }
     }
 
+    /// Parse top-level JSON fields from a value string.
+    /// Returns empty vec if not valid JSON or if JSON is not an object.
+    fn parse_json_fields(value: &str) -> Vec<(String, String)> {
+        use serde_json::Value;
+
+        let Ok(parsed) = serde_json::from_str::<Value>(value) else {
+            return Vec::new();
+        };
+
+        let Value::Object(map) = parsed else {
+            return Vec::new();
+        };
+
+        map.into_iter()
+            .map(|(key, val)| {
+                // Convert value to display string
+                let display = match &val {
+                    Value::String(s) => s.clone(),
+                    other => other.to_string(),
+                };
+                (key, display)
+            })
+            .collect()
+    }
+
     /// Toggle secret value visibility (Space)
     pub fn toggle_value_visibility(&mut self) {
         if self.mode == Mode::View {
             self.value_visible = !self.value_visible;
+        }
+    }
+
+    /// Move JSON field cursor down (j / Down arrow)
+    pub fn json_field_down(&mut self) {
+        if self.mode == Mode::View && self.is_json_secret && !self.json_fields.is_empty() {
+            if self.json_field_cursor < self.json_fields.len() - 1 {
+                self.json_field_cursor += 1;
+            }
+        }
+    }
+
+    /// Move JSON field cursor up (k / Up arrow)
+    pub fn json_field_up(&mut self) {
+        if self.mode == Mode::View && self.is_json_secret {
+            if self.json_field_cursor > 0 {
+                self.json_field_cursor -= 1;
+            }
+        }
+    }
+
+    /// Get the currently selected JSON field value (for copying)
+    pub fn selected_json_value(&self) -> Option<&str> {
+        if self.is_json_secret {
+            self.json_fields
+                .get(self.json_field_cursor)
+                .map(|(_, v)| v.as_str())
+        } else {
+            // For non-JSON secrets, return the whole value
+            self.selected_secret.as_ref().map(|s| s.value.as_str())
         }
     }
 
@@ -159,6 +229,9 @@ impl<R: SecretsRepository> App<R> {
         self.mode = Mode::Browse;
         self.selected_secret = None;
         self.value_visible = false;
+        self.json_fields.clear();
+        self.json_field_cursor = 0;
+        self.is_json_secret = false;
         self.clear_input();
     }
 
@@ -567,5 +640,115 @@ mod tests {
         // Collapse via collapse_or_back
         app.collapse_or_back();
         assert_eq!(app.tree.visible_count(), 1);
+    }
+
+    #[tokio::test]
+    async fn test_json_secret_parsing() {
+        let mut app = app_with_secrets(vec![(
+            "json-secret",
+            r#"{"username":"admin","password":"secret123"}"#,
+        )]);
+        app.load_secrets().await.unwrap();
+        app.select().await;
+
+        assert!(app.is_json_secret);
+        assert_eq!(app.json_fields.len(), 2);
+        assert_eq!(app.json_field_cursor, 0);
+    }
+
+    #[tokio::test]
+    async fn test_non_json_secret() {
+        let mut app = app_with_secrets(vec![("plain-secret", "just a plain value")]);
+        app.load_secrets().await.unwrap();
+        app.select().await;
+
+        assert!(!app.is_json_secret);
+        assert!(app.json_fields.is_empty());
+    }
+
+    #[tokio::test]
+    async fn test_json_array_not_navigable() {
+        // JSON arrays are valid JSON but not navigable objects
+        let mut app = app_with_secrets(vec![("array-secret", r#"[1, 2, 3]"#)]);
+        app.load_secrets().await.unwrap();
+        app.select().await;
+
+        assert!(!app.is_json_secret);
+        assert!(app.json_fields.is_empty());
+    }
+
+    #[tokio::test]
+    async fn test_json_field_navigation() {
+        let mut app = app_with_secrets(vec![(
+            "json-secret",
+            r#"{"a":"1","b":"2","c":"3"}"#,
+        )]);
+        app.load_secrets().await.unwrap();
+        app.select().await;
+        app.toggle_value_visibility(); // Must be visible to navigate
+
+        assert_eq!(app.json_field_cursor, 0);
+
+        app.json_field_down();
+        assert_eq!(app.json_field_cursor, 1);
+
+        app.json_field_down();
+        assert_eq!(app.json_field_cursor, 2);
+
+        app.json_field_down(); // Should stay at 2 (last item)
+        assert_eq!(app.json_field_cursor, 2);
+
+        app.json_field_up();
+        assert_eq!(app.json_field_cursor, 1);
+
+        app.json_field_up();
+        assert_eq!(app.json_field_cursor, 0);
+
+        app.json_field_up(); // Should stay at 0
+        assert_eq!(app.json_field_cursor, 0);
+    }
+
+    #[tokio::test]
+    async fn test_selected_json_value() {
+        let mut app = app_with_secrets(vec![(
+            "json-secret",
+            r#"{"username":"admin","password":"secret123"}"#,
+        )]);
+        app.load_secrets().await.unwrap();
+        app.select().await;
+
+        // Should return some value
+        let value = app.selected_json_value();
+        assert!(value.is_some());
+    }
+
+    #[tokio::test]
+    async fn test_selected_value_for_non_json() {
+        let mut app = app_with_secrets(vec![("plain-secret", "my-plain-value")]);
+        app.load_secrets().await.unwrap();
+        app.select().await;
+
+        // For non-JSON secrets, returns the whole value
+        let value = app.selected_json_value();
+        assert_eq!(value, Some("my-plain-value"));
+    }
+
+    #[tokio::test]
+    async fn test_json_state_cleared_on_back() {
+        let mut app = app_with_secrets(vec![(
+            "json-secret",
+            r#"{"key":"value"}"#,
+        )]);
+        app.load_secrets().await.unwrap();
+        app.select().await;
+
+        assert!(app.is_json_secret);
+        assert!(!app.json_fields.is_empty());
+
+        app.back_to_browse();
+
+        assert!(!app.is_json_secret);
+        assert!(app.json_fields.is_empty());
+        assert_eq!(app.json_field_cursor, 0);
     }
 }
