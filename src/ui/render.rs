@@ -198,11 +198,7 @@ fn render_json_fields<R: SecretsRepository>(frame: &mut Frame, area: Rect, app: 
         })
         .collect();
 
-    let list = List::new(items).block(
-        Block::default()
-            .borders(Borders::ALL)
-            .title("JSON Fields"),
-    );
+    let list = List::new(items).block(Block::default().borders(Borders::ALL).title("JSON Fields"));
 
     frame.render_widget(list, area);
 }

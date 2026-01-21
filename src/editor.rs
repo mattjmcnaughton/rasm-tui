@@ -18,9 +18,7 @@ pub fn edit_in_external_editor(content: &str) -> io::Result<EditorResult> {
     let extension = if is_json(content) { ".json" } else { ".txt" };
 
     // Create temp file with appropriate extension
-    let temp_file = tempfile::Builder::new()
-        .suffix(extension)
-        .tempfile()?;
+    let temp_file = tempfile::Builder::new().suffix(extension).tempfile()?;
 
     // Format content for editing (pretty-print JSON)
     let formatted_content = format_for_editing(content);
@@ -34,9 +32,7 @@ pub fn edit_in_external_editor(content: &str) -> io::Result<EditorResult> {
         .unwrap_or_else(|_| "vim".to_string());
 
     // Launch editor
-    let status = Command::new(&editor)
-        .arg(temp_file.path())
-        .status()?;
+    let status = Command::new(&editor).arg(temp_file.path()).status()?;
 
     if !status.success() {
         return Ok(EditorResult::Cancelled);
@@ -129,6 +125,9 @@ mod tests {
         // Non-JSON should just trim
         let plain_original = "hello";
         let plain_edited = "  world  \n";
-        assert_eq!(normalize_after_editing(plain_edited, plain_original), "world");
+        assert_eq!(
+            normalize_after_editing(plain_edited, plain_original),
+            "world"
+        );
     }
 }
