@@ -196,19 +196,19 @@ impl<R: SecretsRepository> App<R> {
 
     /// Move JSON field cursor down (j / Down arrow)
     pub fn json_field_down(&mut self) {
-        if self.mode == Mode::View && self.is_json_secret && !self.json_fields.is_empty() {
-            if self.json_field_cursor < self.json_fields.len() - 1 {
-                self.json_field_cursor += 1;
-            }
+        if self.mode == Mode::View
+            && self.is_json_secret
+            && !self.json_fields.is_empty()
+            && self.json_field_cursor < self.json_fields.len() - 1
+        {
+            self.json_field_cursor += 1;
         }
     }
 
     /// Move JSON field cursor up (k / Up arrow)
     pub fn json_field_up(&mut self) {
-        if self.mode == Mode::View && self.is_json_secret {
-            if self.json_field_cursor > 0 {
-                self.json_field_cursor -= 1;
-            }
+        if self.mode == Mode::View && self.is_json_secret && self.json_field_cursor > 0 {
+            self.json_field_cursor -= 1;
         }
     }
 
