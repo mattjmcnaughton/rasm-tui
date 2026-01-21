@@ -1,3 +1,10 @@
+## [1.0.1](https://github.com/mattjmcnaughton/rasm-tui/compare/v1.0.0...v1.0.1) (2026-01-21)
+
+
+### Bug Fixes
+
+* address copy/paste in binary release ([be5a596](https://github.com/mattjmcnaughton/rasm-tui/commit/be5a59635429dc1547edd54de2284b7dbcbd4865))
+
 # 1.0.0 (2026-01-21)
 
 
