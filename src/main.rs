@@ -9,7 +9,8 @@ use crossterm::{
 use ratatui::prelude::*;
 
 use rasm_tui::app::{App, Mode};
-use rasm_tui::secrets::AwsSecretsRepository;
+use rasm_tui::editor::{edit_in_external_editor, EditorResult};
+use rasm_tui::secrets::{AwsSecretsRepository, SecretsRepository};
 use rasm_tui::ui::render;
 
 #[tokio::main]
@@ -111,7 +112,49 @@ async fn run_app(
                     Mode::View => match key.code {
                         KeyCode::Esc | KeyCode::Char('q') => app.cancel(),
                         KeyCode::Char(' ') => app.toggle_value_visibility(),
-                        KeyCode::Char('e') | KeyCode::Char('i') => app.start_edit(),
+                        KeyCode::Char('e') | KeyCode::Char('i') => {
+                            if let Some(secret) = &app.selected_secret {
+                                let value = secret.value.clone();
+                                let name = secret.name.clone();
+
+                                // Leave TUI for external editor
+                                disable_raw_mode()?;
+                                execute!(terminal.backend_mut(), LeaveAlternateScreen)?;
+                                terminal.show_cursor()?;
+
+                                // Run external editor
+                                let result = edit_in_external_editor(&value);
+
+                                // Re-enter TUI
+                                enable_raw_mode()?;
+                                execute!(terminal.backend_mut(), EnterAlternateScreen)?;
+                                terminal.hide_cursor()?;
+                                terminal.clear()?;
+
+                                // Handle result
+                                match result {
+                                    Ok(EditorResult::Saved(new_value)) => {
+                                        app.loading = true;
+                                        match app.repo.update(&name, &new_value).await {
+                                            Ok(updated) => {
+                                                app.selected_secret = Some(updated);
+                                                app.loading = false;
+                                            }
+                                            Err(e) => {
+                                                app.error = Some(e.to_string());
+                                                app.loading = false;
+                                            }
+                                        }
+                                    }
+                                    Ok(EditorResult::Cancelled) => {
+                                        // User cancelled or no changes
+                                    }
+                                    Err(e) => {
+                                        app.error = Some(format!("Editor error: {}", e));
+                                    }
+                                }
+                            }
+                        }
                         KeyCode::Char('h') | KeyCode::Left => app.collapse_or_back(),
                         _ => {}
                     },
@@ -123,13 +166,10 @@ async fn run_app(
                         KeyCode::Char(c) => app.handle_char(c),
                         _ => {}
                     },
-                    Mode::Edit => match key.code {
-                        KeyCode::Esc => app.cancel(),
-                        KeyCode::Enter => app.confirm_edit().await,
-                        KeyCode::Backspace => app.handle_backspace(),
-                        KeyCode::Char(c) => app.handle_char(c),
-                        _ => {}
-                    },
+                    Mode::Edit => {
+                        // Mode::Edit is no longer used - editing happens in external $EDITOR
+                        app.cancel();
+                    }
                     Mode::DeleteConfirm => match key.code {
                         KeyCode::Char('y') | KeyCode::Char('Y') => app.confirm_delete().await,
                         KeyCode::Char('n') | KeyCode::Char('N') | KeyCode::Esc => app.cancel(),

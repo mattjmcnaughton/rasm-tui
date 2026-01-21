@@ -7,6 +7,7 @@ use ratatui::{
 };
 
 use crate::app::{App, InputField, Mode};
+use crate::editor::pretty_print_json;
 use crate::secrets::SecretsRepository;
 use crate::tree::{FlattenedNode, FlattenedNodeType};
 
@@ -109,12 +110,14 @@ fn render_detail<R: SecretsRepository>(frame: &mut Frame, area: Rect, app: &App<
     };
 
     let value_display = if app.value_visible {
-        secret.value.clone()
+        // Pretty-print JSON values for readability
+        pretty_print_json(&secret.value)
     } else {
         "*".repeat(secret.value.len().min(40))
     };
 
-    let lines = vec![
+    // Build lines for the header info
+    let mut lines = vec![
         Line::from(vec![
             Span::styled("Name: ", Style::default().add_modifier(Modifier::BOLD)),
             Span::raw(&secret.name),
@@ -125,30 +128,35 @@ fn render_detail<R: SecretsRepository>(frame: &mut Frame, area: Rect, app: &App<
             Span::raw(&secret.arn),
         ]),
         Line::from(""),
-        Line::from(vec![
-            Span::styled("Value: ", Style::default().add_modifier(Modifier::BOLD)),
-            Span::styled(
-                &value_display,
-                if app.value_visible {
-                    Style::default().fg(Color::Green)
-                } else {
-                    Style::default().fg(Color::DarkGray)
-                },
-            ),
-        ]),
-        Line::from(""),
-        if !app.value_visible {
-            Line::from(Span::styled(
-                "[Space to reveal]",
-                Style::default().fg(Color::Yellow),
-            ))
-        } else {
-            Line::from(Span::styled(
-                "[Space to hide]",
-                Style::default().fg(Color::Yellow),
-            ))
-        },
+        Line::from(Span::styled(
+            "Value:",
+            Style::default().add_modifier(Modifier::BOLD),
+        )),
     ];
+
+    // Add value lines (may be multiple for pretty-printed JSON)
+    let value_style = if app.value_visible {
+        Style::default().fg(Color::Green)
+    } else {
+        Style::default().fg(Color::DarkGray)
+    };
+
+    for line in value_display.lines() {
+        lines.push(Line::from(Span::styled(line.to_string(), value_style)));
+    }
+
+    lines.push(Line::from(""));
+    lines.push(if !app.value_visible {
+        Line::from(Span::styled(
+            "[Space to reveal]",
+            Style::default().fg(Color::Yellow),
+        ))
+    } else {
+        Line::from(Span::styled(
+            "[Space to hide]",
+            Style::default().fg(Color::Yellow),
+        ))
+    });
 
     let paragraph = Paragraph::new(lines)
         .block(
@@ -269,9 +277,9 @@ fn render_help_bar<R: SecretsRepository>(frame: &mut Frame, area: Rect, app: &Ap
         Mode::Browse => {
             "[j/k] navigate  [l/Enter] select  [o] new  [d] delete  [r] refresh  [q] quit"
         }
-        Mode::View => "[Esc/q] back  [Space] toggle value  [e] edit",
+        Mode::View => "[Esc/q] back  [Space] toggle value  [e] edit in $EDITOR",
         Mode::Create => "[Tab] switch field  [Enter] save  [Esc] cancel",
-        Mode::Edit => "[Enter] save  [Esc] cancel",
+        Mode::Edit => "[Esc] cancel",
         Mode::DeleteConfirm => "[y] confirm  [n] cancel",
     };
 
