@@ -17,21 +17,51 @@ A terminal user interface (TUI) for managing AWS Secrets Manager secrets.
 
 ## Installation
 
+### From source
+
 ```bash
+git clone https://github.com/mattjmcnaughton/rasm-tui.git
+cd rasm-tui
 cargo build --release
 ```
+
+The binary will be available at `./target/release/rasm-tui`.
+
+### Using cargo install
+
+```bash
+cargo install --path .
+```
+
+This installs the binary to `~/.cargo/bin/rasm-tui`.
 
 ## Usage
 
 ```bash
-cargo run
+rasm-tui
 ```
 
-Or after building:
+Or if running from the project directory without installing:
 
 ```bash
-./target/release/rasm-tui
+cargo run --release
 ```
+
+### Basic Workflow
+
+1. **Browse secrets** - Use `j`/`k` to navigate, `h`/`l` to collapse/expand directories
+2. **View a secret** - Press `Enter` or `l` on a secret to view its details
+3. **Toggle visibility** - Press `Space` to reveal/hide the secret value
+4. **Edit a secret** - Press `e` or `i` to open in your `$EDITOR`
+5. **Create a secret** - Press `o` to create a new secret
+6. **Delete a secret** - Press `d` to delete (with confirmation)
+7. **Copy to clipboard** - Press `y` to copy the secret value
+
+### JSON Secrets
+
+When viewing a secret that contains a JSON object, you can:
+- Navigate between fields with `j`/`k`
+- Copy individual field values with `y`
 
 ## Keybindings
 
