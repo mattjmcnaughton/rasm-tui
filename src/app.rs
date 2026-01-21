@@ -679,10 +679,7 @@ mod tests {
 
     #[tokio::test]
     async fn test_json_field_navigation() {
-        let mut app = app_with_secrets(vec![(
-            "json-secret",
-            r#"{"a":"1","b":"2","c":"3"}"#,
-        )]);
+        let mut app = app_with_secrets(vec![("json-secret", r#"{"a":"1","b":"2","c":"3"}"#)]);
         app.load_secrets().await.unwrap();
         app.select().await;
         app.toggle_value_visibility(); // Must be visible to navigate
@@ -735,10 +732,7 @@ mod tests {
 
     #[tokio::test]
     async fn test_json_state_cleared_on_back() {
-        let mut app = app_with_secrets(vec![(
-            "json-secret",
-            r#"{"key":"value"}"#,
-        )]);
+        let mut app = app_with_secrets(vec![("json-secret", r#"{"key":"value"}"#)]);
         app.load_secrets().await.unwrap();
         app.select().await;
 
