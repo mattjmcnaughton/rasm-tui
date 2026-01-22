@@ -1,6 +1,7 @@
 use std::io;
 use std::time::Duration;
 
+use clap::Parser;
 use crossterm::{
     event::{self, Event, KeyCode, KeyModifiers},
     execute,
@@ -14,8 +15,15 @@ use rasm_tui::editor::{edit_in_external_editor, EditorResult};
 use rasm_tui::secrets::{AwsSecretsRepository, SecretsRepository};
 use rasm_tui::ui::render;
 
+#[derive(Parser)]
+#[command(version, about = "Terminal UI for AWS Secrets Manager")]
+struct Cli {}
+
 #[tokio::main]
 async fn main() -> io::Result<()> {
+    // Parse CLI arguments (handles --help and --version)
+    let _cli = Cli::parse();
+
     // Setup terminal
     enable_raw_mode()?;
     let mut stdout = io::stdout();

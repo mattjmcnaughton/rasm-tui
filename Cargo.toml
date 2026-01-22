@@ -5,6 +5,7 @@ edition = "2021"
 
 [dependencies]
 aws-config = "1.8.12"
+clap = { version = "4", features = ["derive"] }
 aws-sdk-secretsmanager = "1.98.0"
 crossterm = "0.28"
 ratatui = "0.30.0"
