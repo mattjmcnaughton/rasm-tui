@@ -1,3 +1,10 @@
+# [1.1.0](https://github.com/mattjmcnaughton/rasm-tui/compare/v1.0.1...v1.1.0) (2026-01-22)
+
+
+### Features
+
+* **cli:** add clap for CLI argument parsing ([a48b584](https://github.com/mattjmcnaughton/rasm-tui/commit/a48b58489b2d9ed91661658036ba1b0972eab0af))
+
 ## [1.0.1](https://github.com/mattjmcnaughton/rasm-tui/compare/v1.0.0...v1.0.1) (2026-01-21)
 
 
